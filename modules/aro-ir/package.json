@@ -1,0 +1,6 @@
+{
+  "name": "aro-ir",
+  "version": "1.0.0",
+  "description": "Emissor infravermelho do celular (Android) para o Aro",
+  "private": true
+}

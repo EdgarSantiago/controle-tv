@@ -39,3 +39,8 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+macos/build/
+modules/*/android/build/
+
+# assinatura do app
+*.keystore
