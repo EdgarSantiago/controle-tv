@@ -86,6 +86,7 @@ export function setup({ stored = {}, card = null, bridge = false, mocks = {} } =
       if (m.op === 'probe') sandbox.__tv(m.id, 'probe', env.card ? JSON.stringify({ device: env.card }) : '');
     };
     sandbox.webkit = { messageHandlers: { tv: { postMessage } } };
+    env.document = sandbox.document = { documentElement: {}, addEventListener() {}, removeEventListener() {} };
     env.native = (id, type, data = '') => sandbox.__tv(id, type, data);
   }
   sandbox.globalThis = sandbox;

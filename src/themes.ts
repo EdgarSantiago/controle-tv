@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { alpha, contrast, inkOn, isDark, lightness, mix, parseHex } from './colors';
+import { T } from './i18n';
 
 /** As cores que a pessoa escolhe. Todo o resto do tema (sombras, degradês, textos) sai delas. */
 export type Colors = {
@@ -13,15 +14,7 @@ export type Colors = {
 };
 export type Role = keyof Colors;
 
-export const ROLES: { role: Role; label: string; hint: string }[] = [
-  { role: 'bg', label: 'Fundo', hint: 'O corpo do controle e o fundo dos menus.' },
-  { role: 'key', label: 'Botões', hint: 'As teclas e as barras de volume e canal.' },
-  { role: 'icon', label: 'Ícones', hint: 'Os desenhos e números sobre os botões.' },
-  { role: 'ring', label: 'Anel', hint: 'O anel das setas.' },
-  { role: 'center', label: 'Centro', hint: 'O botão OK, no meio do anel.' },
-  { role: 'power', label: 'Ligar', hint: 'O ícone de ligar e desligar.' },
-  { role: 'accent', label: 'Menus', hint: 'Os botões e as opções marcadas dos menus.' },
-];
+export const ROLES: Role[] = ['bg', 'key', 'icon', 'ring', 'center', 'power', 'accent'];
 
 export type Theme = {
   name: string;
@@ -229,11 +222,16 @@ export function colorsOf(id: string, mine: SavedTheme[]): Colors {
   return (mine.find((t) => t.id === id) || PRESETS[id] || PRESETS[DEFAULT_THEME]).colors;
 }
 
+/** O nome que a pessoa deu, ou o do tema pronto no idioma em uso. */
+export function nameOf(id: string, mine: SavedTheme[]): string {
+  return mine.find((t) => t.id === id)?.name || T.presets[id] || T.presets[DEFAULT_THEME];
+}
+
 /** "Meu tema", "Meu tema 2"… o primeiro que ainda não existe. */
 export function freeName(mine: SavedTheme[]): string {
   const used = new Set(mine.map((t) => t.name));
   for (let n = 1; ; n++) {
-    const name = n === 1 ? 'Meu tema' : `Meu tema ${n}`;
+    const name = n === 1 ? T.myTheme : `${T.myTheme} ${n}`;
     if (!used.has(name)) return name;
   }
 }
@@ -264,11 +262,11 @@ function readSaved(raw: string | null): SavedTheme[] {
     if (!item || typeof item.id !== 'string' || typeof item.name !== 'string' || !item.colors) continue;
     if (PRESETS[item.id] || out.some((t) => t.id === item.id)) continue;
     const colors = {} as Colors;
-    for (const { role } of ROLES) {
+    for (const role of ROLES) {
       const hex = parseHex(item.colors[role]);
       if (hex) colors[role] = hex;
     }
-    if (ROLES.every(({ role }) => colors[role])) out.push({ id: item.id, name: item.name.slice(0, NAME_MAX), colors });
+    if (ROLES.every((role) => colors[role])) out.push({ id: item.id, name: item.name.slice(0, NAME_MAX), colors });
   }
   return out;
 }

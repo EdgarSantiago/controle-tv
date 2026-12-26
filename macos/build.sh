@@ -9,6 +9,7 @@ mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
 swiftc -O -swift-version 5 macos/main.swift -o "$OUT/Contents/MacOS/Controle" -framework AppKit -framework WebKit
 cp macos/Info.plist "$OUT/Contents/Info.plist"
 cp -R macos/build/web "$OUT/Contents/Resources/web"
+cp -R macos/*.lproj "$OUT/Contents/Resources/"
 ICONSET=macos/build/AppIcon.iconset
 rm -rf "$ICONSET" && mkdir -p "$ICONSET"
 for s in 16 32 128 256 512; do

@@ -21,6 +21,7 @@ import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFonts } from 'expo-font';
+import { useLocales } from 'expo-localization';
 import {
   APPS,
   APP_ORDER,
@@ -33,12 +34,14 @@ import {
   discoverTvs,
   loadIp,
   loadShelf,
+  nativeBridge,
   probeTv,
   rememberTv,
   saveIp,
   saveShelf,
 } from './src/samsung';
 import { hasIr, irSupports, sendIr } from './src/ir';
+import { type LangChoice, T, loadLang, pickLang, saveLang, setLang } from './src/i18n';
 import { DEFAULT_LED, Led, blink } from './src/led';
 import { Settings, type Signal } from './src/Settings';
 import { parseHex } from './src/colors';
@@ -56,12 +59,8 @@ function applyTheme(theme: Theme) {
   styles = makeStyles();
 }
 
-const STATUS_TEXT: Record<Status, string> = {
-  offline: 'Sem conexão',
-  connecting: 'Conectando…',
-  waiting: 'Aceite o aviso na TV',
-  connected: 'Conectado',
-};
+// "Free My TV" e os outros são marcas; só o navegador tem nome em cada idioma.
+const appName = (app: AppKeyName) => (app === 'browser' ? T.browser : APPS[app].name);
 
 // Retorno ao toque: vibração curta, um clique sonoro e o LED, cada um com sua chave nas configurações.
 const feedback = { sound: true, vibrate: true };
@@ -201,7 +200,7 @@ function DpadArrow({ dir, size, inner, send, onActive }: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={{ up: 'Cima', down: 'Baixo', left: 'Esquerda', right: 'Direita' }[dir]}
+      accessibilityLabel={T[dir]}
       tabIndex={IS_MAC ? -1 : undefined}
       {...press}
       onPressIn={() => {
@@ -337,7 +336,7 @@ function Touchpad({ size, send }: { size: number; send: (key: string) => void })
   const spot = size * 0.3;
   return (
     <View
-      accessibilityLabel="Área de toque: deslize para mover, toque para OK"
+      accessibilityLabel={T.touchArea}
       {...responder.panHandlers}
       style={{
         width: size,
@@ -368,8 +367,8 @@ function Touchpad({ size, send }: { size: number; send: (key: string) => void })
       {!finger && (
         <View pointerEvents="none" style={{ alignItems: 'center' }}>
           <MaterialCommunityIcons name="gesture-swipe" size={size * 0.13} color={C.padInk} />
-          <Text style={{ color: C.padInk, fontSize: size * 0.05, marginTop: size * 0.03, fontWeight: '500' }}>Deslize para mover</Text>
-          <Text style={{ color: C.padInk, fontSize: size * 0.05, marginTop: size * 0.012, fontWeight: '500' }}>Toque para OK</Text>
+          <Text style={{ color: C.padInk, fontSize: size * 0.05, marginTop: size * 0.03, fontWeight: '500' }}>{T.swipeToMove}</Text>
+          <Text style={{ color: C.padInk, fontSize: size * 0.05, marginTop: size * 0.012, fontWeight: '500' }}>{T.tapForOk}</Text>
         </View>
       )}
     </View>
@@ -390,13 +389,15 @@ function RockerHalf({ label, onPress, children }: { label: string; onPress: () =
   );
 }
 
-function Rocker({ width, height, name, hint, up, down, onUp, onDown }: {
+function Rocker({ width, height, name, hint, up, down, upLabel, downLabel, onUp, onDown }: {
   width: number;
   height: number;
   name: string;
   hint: string;
   up: React.ReactNode;
   down: React.ReactNode;
+  upLabel: string;
+  downLabel: string;
   onUp: () => void;
   onDown: () => void;
 }) {
@@ -405,10 +406,10 @@ function Rocker({ width, height, name, hint, up, down, onUp, onDown }: {
     <View style={{ width, height, borderRadius: r, boxShadow: C.keyShadow }}>
       <View style={[StyleSheet.absoluteFill, { borderRadius: r, overflow: 'hidden' }]}>
         <LinearGradient colors={[C.keyTop, C.keyBottom]} style={StyleSheet.absoluteFill} />
-        <RockerHalf label={name + ' mais'} onPress={onUp}>{up}</RockerHalf>
+        <RockerHalf label={upLabel} onPress={onUp}>{up}</RockerHalf>
         <Text style={[styles.rockerName, { fontSize: width * 0.14 }]}>{name}</Text>
         {IS_MAC ? <Text style={[styles.keyHint, { position: 'relative', marginTop: 2, color: C.keyDim }]}>{hint}</Text> : null}
-        <RockerHalf label={name + ' menos'} onPress={onDown}>{down}</RockerHalf>
+        <RockerHalf label={downLabel} onPress={onDown}>{down}</RockerHalf>
       </View>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: r, borderWidth: 1, borderColor: C.hi }]} />
     </View>
@@ -447,10 +448,10 @@ function AppIcon({ app, s }: { app: AppKeyName; s: number }) {
 }
 
 function AppKey({ size, app, index, onPress, onHold }: { size: number; app: AppKeyName; index: number; onPress: () => void; onHold: () => void }) {
-  const name = APPS[app].name;
+  const name = appName(app);
   return (
     <View style={{ alignItems: 'center', width: size }}>
-      <Key width={size} label={'Abrir ' + name} onPress={onPress} onHold={onHold}>
+      <Key width={size} label={T.openApp(name)} onPress={onPress} onHold={onHold}>
         <AppIcon app={app} s={size} />
       </Key>
       {IS_MAC ? (
@@ -507,6 +508,10 @@ export default function App() {
   const [showApps, setShowApps] = useState(false);
   const [intro, setIntro] = useState(true);
   const [theme, setTheme] = useState(DEFAULT_THEME);
+  // Os textos ("T") são trocados aqui, antes de qualquer componente ser desenhado.
+  const [language, setLanguage] = useState<LangChoice>('auto');
+  const lang = pickLang(language, useLocales());
+  setLang(lang);
   const [myThemes, setMyThemes] = useState<SavedTheme[]>([]);
   // Como as teclas chegam na TV: Wi-Fi (precisa conectar), infravermelho (não precisa) ou automático.
   const [signal, setSignal] = useState<Signal>('auto');
@@ -551,7 +556,15 @@ export default function App() {
       setLed({ on: pairs[2][1] !== '0', color: parseHex(pairs[3][1] || '') || DEFAULT_LED });
     });
     AsyncStorage.getItem('touch-mode').then((v) => setTouchMode(v === '1'));
+    loadLang().then(setLanguage);
   }, []);
+
+  // No Mac, a página e os menus da janela acompanham o idioma do app.
+  useEffect(() => {
+    const doc = (globalThis as any).document;
+    if (IS_MAC && doc) doc.documentElement.lang = lang === 'pt' ? 'pt-BR' : lang === 'zh' ? 'zh-Hans' : lang;
+    nativeBridge()?.postMessage({ op: 'lang', id: 0, lang });
+  }, [lang]);
 
   useEffect(() => {
     if (!ip) return;
@@ -621,7 +634,7 @@ export default function App() {
     (app: AppKeyName) => async () => {
       const ok = await remote.current?.launchApp(APPS[app].id);
       if (!ok) {
-        setNotice(`Não abriu ${APPS[app].name}`);
+        setNotice(T.notOpened(appName(app)));
         setTimeout(() => setNotice(''), 3500);
       }
     },
@@ -650,7 +663,7 @@ export default function App() {
     setIp(tv.ip);
     setFound(null);
     setShowSettings(false);
-    setNotice(`TV: ${tv.name}`);
+    setNotice(T.tvIs(tv.name));
     setTimeout(() => setNotice(''), 2500);
   }, []);
 
@@ -666,7 +679,7 @@ export default function App() {
       if (tvs.length === 1) {
         await adoptTv(tvs[0].ip, tvs[0].id);
         setIp(tvs[0].ip);
-        setNotice(`TV encontrada: ${tvs[0].name}`);
+        setNotice(T.tvFound(tvs[0].name));
         setTimeout(() => setNotice(''), 3000);
       } else if (tvs.length > 1) {
         setFound(tvs);
@@ -814,13 +827,13 @@ export default function App() {
       <StatusBar style={C.statusBar} />
       <View key={iconsReady ? 'pronto' : 'carregando'} importantForAccessibility={showSettings ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={showSettings} style={[styles.remote, { width: 86 * u, paddingTop: top, paddingBottom: bottom }]}>
         <View style={styles.row}>
-          <Key width={15 * u} label="Ligar ou desligar" hint="P" onPress={key('KEY_POWER')} glow={C.glow}>
+          <Key width={15 * u} label={T.power} hint="P" onPress={key('KEY_POWER')} glow={C.glow}>
             <Ionicons name="power" size={7.4 * u} color={C.power} />
           </Key>
           <View style={{ alignSelf: 'center', alignItems: 'center' }}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Configurar TV"
+              accessibilityLabel={T.setUpTv}
               hitSlop={8}
               onPress={() => {
                 blink();
@@ -829,7 +842,7 @@ export default function App() {
               style={({ pressed }) => [styles.status, { height: 9.5 * u, borderRadius: 5 * u, paddingHorizontal: 3.6 * u }, pressed && { opacity: 0.6 }]}
             >
               <View style={[styles.dot, { backgroundColor: dot, boxShadow: `0 0 8 ${dot}` }]} />
-              <Text style={[styles.statusText, { fontSize: 3.3 * u }]} numberOfLines={1}>{notice || (usingIr ? 'Infravermelho' : STATUS_TEXT[status])}</Text>
+              <Text style={[styles.statusText, { fontSize: 3.3 * u }]} numberOfLines={1}>{notice || (usingIr ? T.infrared : T.status[status])}</Text>
               <Ionicons name="chevron-forward" size={3.4 * u} color={C.faint} style={{ marginLeft: 1.2 * u }} />
             </Pressable>
             {led.on && (
@@ -840,8 +853,8 @@ export default function App() {
           </View>
           <Key
             width={15 * u}
-            label="Configurações do controle"
-            hint="vírgula"
+            label={T.remoteSettings}
+            hint={T.commaKey}
             onPress={() => setShowSettings(true)}
           >
             <Ionicons name="options-outline" size={7.2 * u} color={C.icon} />
@@ -849,7 +862,7 @@ export default function App() {
         </View>
 
         <View style={styles.rowCenter}>
-          <Key width={key19} label="Números, cores e configurações" hint="N" onPress={() => (usingIr && !irSupports('KEY_MORE') ? setShowNumbers(true) : send('KEY_MORE'))} onHold={() => setShowNumbers(true)}>
+          <Key width={key19} label={T.numbersKey} hint="N" onPress={() => (usingIr && !irSupports('KEY_MORE') ? setShowNumbers(true) : send('KEY_MORE'))} onHold={() => setShowNumbers(true)}>
             <Ionicons name="settings-outline" size={3.6 * u} color={C.icon} />
             <Text style={[styles.num, { fontSize: 5 * u, lineHeight: 6 * u }]}>123</Text>
             <View style={{ flexDirection: 'row', marginTop: 0.4 * u }}>
@@ -858,13 +871,13 @@ export default function App() {
               ))}
             </View>
           </Key>
-          <Key width={15 * u} label="Teclado" hint="K" onPress={openText}>
+          <Key width={15 * u} label={T.keyboard} hint="K" onPress={openText}>
             <MaterialCommunityIcons name="keyboard-outline" size={7.6 * u} color={C.icon} />
           </Key>
-          <Key width={15 * u} label={touchMode ? 'Usar setas' : 'Usar modo toque'} hint="T" onPress={toggleTouch}>
+          <Key width={15 * u} label={touchMode ? T.useArrows : T.useTouch} hint="T" onPress={toggleTouch}>
             <MaterialCommunityIcons name={touchMode ? 'gamepad-circle-outline' : 'gesture-tap'} size={7.6 * u} color={C.icon} />
           </Key>
-          <Key width={key19} label="Mudo" hint="M" onPress={key('KEY_MUTE')}>
+          <Key width={key19} label={T.mute} hint="M" onPress={key('KEY_MUTE')}>
             <Ionicons name="volume-mute" size={8 * u} color={C.icon} />
           </Key>
         </View>
@@ -872,15 +885,15 @@ export default function App() {
         {touchMode ? <Touchpad size={68 * u} send={send} /> : <Dpad size={68 * u} send={send} />}
 
         <View style={styles.row}>
-          <Key width={key19} label="Voltar" hint="esc" onPress={key('KEY_RETURN')}>
+          <Key width={key19} label={T.back} hint="esc" onPress={key('KEY_RETURN')}>
             <Ionicons name="return-up-back" size={9 * u} color={C.icon} />
           </Key>
           <View style={{ marginTop: 9 * u }}>
-            <Key width={key19} label="Início" hint="H" onPress={key('KEY_HOME')}>
+            <Key width={key19} label={T.home} hint="H" onPress={key('KEY_HOME')}>
               <Ionicons name="home-outline" size={8.2 * u} color={C.icon} />
             </Key>
           </View>
-          <Key width={key19} label="Reproduzir ou pausar" hint="espaço" onPress={playPause}>
+          <Key width={key19} label={T.playPause} hint={T.spaceKey} onPress={playPause}>
             <MaterialCommunityIcons name="play-pause" size={10 * u} color={C.icon} />
           </Key>
         </View>
@@ -893,6 +906,8 @@ export default function App() {
             hint="+   −"
             up={<Ionicons name="add" size={9.5 * u} color={C.icon} />}
             down={<Ionicons name="remove" size={9.5 * u} color={C.icon} />}
+            upLabel={T.volumeUp}
+            downLabel={T.volumeDown}
             onUp={key('KEY_VOLUP')}
             onDown={key('KEY_VOLDOWN')}
           />
@@ -904,6 +919,8 @@ export default function App() {
             hint="]   ["
             up={<Ionicons name="chevron-up" size={8.5 * u} color={C.icon} />}
             down={<Ionicons name="chevron-down" size={8.5 * u} color={C.icon} />}
+            upLabel={T.channelUp}
+            downLabel={T.channelDown}
             onUp={key('KEY_CHUP')}
             onDown={key('KEY_CHDOWN')}
           />
@@ -934,22 +951,22 @@ export default function App() {
                     <Text style={styles.digit}>{n}</Text>
                   </Key>
                 ))}
-                <Key width={72} label="Configurações da TV" onPress={key('KEY_MENU')}>
+                <Key width={72} label={T.tvSettings} onPress={key('KEY_MENU')}>
                   <Ionicons name="settings-outline" size={26} color={C.icon} />
                 </Key>
                 <Key width={72} label="0" onPress={key('KEY_0')}>
                   <Text style={styles.digit}>0</Text>
                 </Key>
-                <Key width={72} label="Fechar" onPress={() => setShowNumbers(false)}>
+                <Key width={72} label={T.close} onPress={() => setShowNumbers(false)}>
                   <Ionicons name="chevron-down" size={28} color={C.icon} />
                 </Key>
               </View>
               <View style={styles.colors}>
                 {[
-                  ['KEY_RED', '#e5392f', 'Vermelho'],
-                  ['KEY_GREEN', '#3fae4a', 'Verde'],
-                  ['KEY_YELLOW', '#f2c230', 'Amarelo'],
-                  ['KEY_BLUE', '#2f7fe0', 'Azul'],
+                  ['KEY_RED', '#e5392f', T.colors.red],
+                  ['KEY_GREEN', '#3fae4a', T.colors.green],
+                  ['KEY_YELLOW', '#f2c230', T.colors.yellow],
+                  ['KEY_BLUE', '#2f7fe0', T.colors.blue],
                 ].map(([k, color, name]) => (
                   <Key key={k} width={58} height={34} label={name} hint={k.charAt(4)} onPress={key(k)}>
                     <View style={{ width: 26, height: 8, borderRadius: 4, backgroundColor: color }} />
@@ -965,7 +982,7 @@ export default function App() {
         <Pressable style={[styles.backdrop, { justifyContent: 'flex-start', paddingTop: top + 20 }]} onPress={() => setShowText(false)}>
           <Pressable onPress={() => {}}>
             <LinearGradient colors={[C.sheetTop, C.sheetBottom]} style={[styles.sheet, styles.dialog]}>
-              <Text style={styles.sheetTitle}>Digitar na TV</Text>
+              <Text style={styles.sheetTitle}>{T.typeOnTv}</Text>
               <TextInput
                 value={text}
                 onChangeText={(next) => {
@@ -984,16 +1001,16 @@ export default function App() {
                   remote.current?.endText();
                   setShowText(false);
                 }}
-                placeholder="Selecione um campo na TV e digite"
+                placeholder={T.typeHere}
                 placeholderTextColor={C.inkFaint}
                 style={[styles.input, { width: Math.min(width - 90, 320) }]}
               />
               <Text style={styles.hint}>
                 {status === 'waiting'
-                  ? 'Aceite o aviso na TV para poder digitar.'
+                  ? T.typeWaiting
                   : status === 'offline' && !(IR_AVAILABLE && signal === 'ir')
-                  ? 'Sem conexão com a TV. Feche e abra o teclado para tentar de novo.'
-                  : 'O texto aparece na TV enquanto você digita. Só funciona com um campo de texto aberto na TV.'}
+                  ? T.typeOffline
+                  : T.typeHelp}
               </Text>
             </LinearGradient>
           </Pressable>
@@ -1005,9 +1022,9 @@ export default function App() {
           <Pressable onPress={() => {}}>
             <LinearGradient colors={[C.sheetTop, C.sheetBottom]} style={[styles.sheet, { width, alignItems: 'stretch' }]}>
               <View style={[styles.grabber, { alignSelf: 'center' }]} />
-              <Text style={styles.sheetTitle}>Atalhos de apps</Text>
+              <Text style={styles.sheetTitle}>{T.appShortcuts}</Text>
               <Text style={[styles.hint, { marginTop: 0, marginBottom: 10 }]}>
-                Escolha até {MAX_SHELF} e use as setas para mudar a ordem. {shelf.length} de {MAX_SHELF} em uso.
+                {T.appHelp(MAX_SHELF, shelf.length)}
               </Text>
               {shelf.concat(APP_ORDER.filter((k) => !shelf.includes(k))).map((app) => {
                 const on = shelf.includes(app);
@@ -1018,7 +1035,7 @@ export default function App() {
                     key={app}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: on, disabled: blocked }}
-                    accessibilityLabel={APPS[app].name}
+                    accessibilityLabel={appName(app)}
                     onPress={() => {
                       if (!blocked) tap();
                       toggleApp(app);
@@ -1028,12 +1045,12 @@ export default function App() {
                     <View style={styles.appRowIcon}>
                       <AppIcon app={app} s={44} />
                     </View>
-                    <Text style={styles.appRowName}>{APPS[app].name}</Text>
+                    <Text style={styles.appRowName}>{appName(app)}</Text>
                     {on && (
                       <>
                         <Pressable
                           accessibilityRole="button"
-                          accessibilityLabel={'Mover ' + APPS[app].name + ' para antes'}
+                          accessibilityLabel={T.moveBefore(appName(app))}
                           disabled={at === 0}
                           hitSlop={6}
                           onPress={() => {
@@ -1046,7 +1063,7 @@ export default function App() {
                         </Pressable>
                         <Pressable
                           accessibilityRole="button"
-                          accessibilityLabel={'Mover ' + APPS[app].name + ' para depois'}
+                          accessibilityLabel={T.moveAfter(appName(app))}
                           disabled={at === shelf.length - 1}
                           hitSlop={6}
                           onPress={() => {
@@ -1080,7 +1097,7 @@ export default function App() {
         tap={tap}
         tv={{
           ip,
-          status: usingIr ? 'Infravermelho' : STATUS_TEXT[status],
+          status: usingIr ? T.infrared : T.status[status],
           dot,
           scanning,
           found,
@@ -1132,6 +1149,13 @@ export default function App() {
           },
         }}
         shelf={{ count: shelf.length, onOpen: () => setShowApps(true) }}
+        language={{
+          value: language,
+          onChange: (choice) => {
+            setLanguage(choice);
+            saveLang(choice);
+          },
+        }}
       />
     </LinearGradient>
   );

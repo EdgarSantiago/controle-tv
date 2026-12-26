@@ -50,7 +50,7 @@ type Listener = (status: Status) => void;
 // No Mac o app roda dentro de uma janela web, que não consegue aceitar o certificado
 // da TV. Lá a conexão é feita pela parte nativa, e estas funções conversam com ela.
 type Bridge = { postMessage: (message: object) => void };
-function nativeBridge(): Bridge | null {
+export function nativeBridge(): Bridge | null {
   const w = globalThis as any;
   return (w.webkit && w.webkit.messageHandlers && w.webkit.messageHandlers.tv) || null;
 }

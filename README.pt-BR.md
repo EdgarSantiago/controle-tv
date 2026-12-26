@@ -1,14 +1,14 @@
 # Controle
 
-[English](README.md) | **Português**
+[English](README.md) | **Português** | [Español](README.es.md) | [简体中文](README.zh-CN.md)
 
 Um controle remoto para Smart TVs Samsung, para celulares Android e para o Mac. Ele fala direto com a TV pela rede da sua casa, ou por infravermelho nos celulares que têm o emissor. Sem conta e sem servidor.
 
 <p align="center">
-  <img src="docs/remote.png" width="24%" alt="O controle no tema escuro padrão, com o LED vermelho aceso">
-  <img src="docs/remote-light.png" width="24%" alt="O controle em um tema azul-claro, com LED azul">
-  <img src="docs/settings.png" width="24%" alt="Tela de configurações, com os temas e a cor do LED">
-  <img src="docs/theme-editor.png" width="24%" alt="Editor de temas, com prévia ao vivo e seletor de cores">
+  <img src="docs/pt/remote.jpg" width="24%" alt="O controle no tema escuro padrão, com o LED vermelho aceso">
+  <img src="docs/pt/remote-light.jpg" width="24%" alt="O controle em um tema azul-claro, com LED azul">
+  <img src="docs/pt/settings.jpg" width="24%" alt="Tela de configurações, com os temas, a cor do LED e o idioma">
+  <img src="docs/pt/theme-editor.jpg" width="24%" alt="Editor de temas, com prévia ao vivo e seletor de cores">
 </p>
 
 ## O que ele faz
@@ -22,6 +22,7 @@ Um controle remoto para Smart TVs Samsung, para celulares Android e para o Mac. 
 - **Temas:** 8 prontos, mais um editor para criar os seus com 7 cores. As sombras e os textos dos menus são calculados para continuarem legíveis.
 - **LED:** uma luzinha que pisca a cada botão apertado, na cor que você escolher.
 - **Som e vibração** a cada toque, que podem ser desligados.
+- **Quatro idiomas:** inglês, português do Brasil, espanhol e chinês simplificado. O app segue o idioma do aparelho, ou você escolhe um nas configurações.
 
 ## Requisitos
 
@@ -104,8 +105,13 @@ node --test tests/*.test.mjs   # testes, com uma TV simulada
 | `src/samsung.ts` | Busca da TV, pareamento e comandos |
 | `src/ir.ts` | Códigos de infravermelho |
 | `src/themes.ts`, `src/colors.ts` | Temas e contas de cor |
+| `src/i18n.ts` | Os textos do app em cada idioma |
 | `src/Settings.tsx`, `src/ThemeEditor.tsx` | Configurações e editor de temas |
 | `plugins/withTvCert.js` | Faz o Android aceitar o certificado da TV |
+
+### Como adicionar um idioma
+
+Coloque os textos dele em `src/i18n.ts`, em `LANGS`, `Lang` e `STRINGS`. A conferência de tipos aponta qualquer texto que faltar. Para o Mac, adicione também os menus em `macos/main.swift` e uma pasta `macos/<idioma>.lproj`.
 
 ## Licença
 

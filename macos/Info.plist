@@ -2,6 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleName</key><string>Controle</string>
   <key>CFBundleDisplayName</key><string>Controle</string>
   <key>CFBundleIdentifier</key><string>com.edgar.aro</string>
@@ -13,7 +14,7 @@
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
-  <key>NSLocalNetworkUsageDescription</key><string>O Controle precisa da rede local para controlar a sua TV.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Controle needs the local network to control your TV.</string>
   <key>NSAppTransportSecurity</key>
   <dict>
     <key>NSAllowsLocalNetworking</key><true/>

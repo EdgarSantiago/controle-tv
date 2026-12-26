@@ -3,6 +3,7 @@ import { PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextIn
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { type Hsv, hexToHsv, hsvToHex, isDark, parseHex } from './colors';
+import { T } from './i18n';
 import { C, type Colors, NAME_MAX, ROLES, type Role, type SavedTheme, type Theme, buildTheme, hardToSee } from './themes';
 import { ConfirmBar, PageHeader, ui } from './ui';
 
@@ -65,7 +66,7 @@ export function ColorPicker({ color, width, onChange, onActive }: {
     <View style={{ width }}>
       <View
         accessible
-        accessibilityLabel="Tom da cor: para os lados muda a intensidade, para cima e para baixo muda o brilho"
+        accessibilityLabel={T.shadeArea}
         {...area}
         style={{ width, height: AREA_H, borderRadius: 16, backgroundColor: hsvToHex({ h: hsv.h, s: 1, v: 1 }), ...NO_SELECT }}
       >
@@ -76,7 +77,7 @@ export function ColorPicker({ color, width, onChange, onActive }: {
       <View
         accessible
         accessibilityRole="adjustable"
-        accessibilityLabel="Matiz"
+        accessibilityLabel={T.hue}
         accessibilityValue={{ min: 0, max: 360, now: Math.round(hsv.h) }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={(e) => nudge(e.nativeEvent.actionName === 'increment' ? 15 : -15)}
@@ -111,7 +112,7 @@ function Preview({ t, role, onRole }: { t: Theme; role: Role; onRole: (role: Rol
     outlineOffset: 3,
     outlineStyle: 'solid' as const,
   });
-  const label = (r: Role) => 'Mudar a cor de ' + ROLES.find((x) => x.role === r)!.label;
+  const label = (r: Role) => T.changeColorOf(T.roles[r].label);
   const round = (r: Role, icon: React.ReactNode) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label(r)} hitSlop={5} onPress={() => onRole(r)} style={[{ width: 42, height: 42, boxShadow: t.keyShadow }, part(r, 21)]}>
       <LinearGradient colors={[t.keyTop, t.keyBottom]} style={{ flex: 1, borderRadius: 21, borderWidth: 1, borderColor: t.hi, alignItems: 'center', justifyContent: 'center' }}>
@@ -127,7 +128,7 @@ function Preview({ t, role, onRole }: { t: Theme; role: Role; onRole: (role: Rol
           {round('power', <Ionicons name="power" size={20} color={t.power} />)}
           {round('icon', <Ionicons name="home-outline" size={20} color={t.icon} />)}
           <Pressable accessibilityRole="button" accessibilityLabel={label('accent')} hitSlop={6} onPress={() => onRole('accent')} style={[{ backgroundColor: t.accent, paddingHorizontal: 11, height: 24, justifyContent: 'center' }, part('accent', 12)]}>
-            <Text style={{ color: t.accentText, fontSize: 11.5, fontWeight: '700' }}>Menu</Text>
+            <Text style={{ color: t.accentText, fontSize: 11.5, fontWeight: '700' }}>{T.menu}</Text>
           </Pressable>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel={label('ring')} onPress={() => onRole('ring')} style={[{ width: 128, height: 128, boxShadow: t.ringShadow }, part('ring', 64)]}>
@@ -176,7 +177,7 @@ export function ThemeEditor({ draft, fallbackName, width, top, bottom, asking, o
   const [role, setRole] = useState<Role>('bg');
   const [typed, setTyped] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const about = ROLES.find((r) => r.role === role)!;
+  const about = T.roles[role];
   const color = colors[role];
   const weak = hardToSee(colors);
   const change = (patch: Partial<Colors>) => {
@@ -194,10 +195,10 @@ export function ThemeEditor({ draft, fallbackName, width, top, bottom, asking, o
     <View style={{ flex: 1, alignItems: 'center', paddingTop: top }}>
       <View style={{ width }}>
         <PageHeader
-          title={draft.id ? 'Editar tema' : 'Novo tema'}
-          back="Voltar para as configurações"
+          title={draft.id ? T.editTheme : T.newTheme}
+          back={T.backToSettings}
           onBack={onClose}
-          action="Salvar"
+          action={T.save}
           onAction={() => {
             tap();
             onSave({ name: name.trim() || fallbackName, colors });
@@ -215,21 +216,22 @@ export function ThemeEditor({ draft, fallbackName, width, top, bottom, asking, o
         <View style={{ width }}>
           <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             {ROLES.map((r) => {
-              const on = r.role === role;
+              const on = r === role;
+              const { label } = T.roles[r];
               return (
                 <Pressable
-                  key={r.role}
+                  key={r}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: on }}
-                  accessibilityLabel={'Cor: ' + r.label}
-                  onPress={() => choose(r.role)}
+                  accessibilityLabel={T.colorOf(label)}
+                  onPress={() => choose(r)}
                   hitSlop={4}
                   style={({ pressed }) => [{ width: Math.floor(width / 7), alignItems: 'center' }, pressed && { opacity: 0.6 }]}
                 >
                   <View style={[s.roleRing, on && { borderColor: C.ink }]}>
-                    <View style={[s.roleDot, { backgroundColor: colors[r.role] }]} />
+                    <View style={[s.roleDot, { backgroundColor: colors[r] }]} />
                   </View>
-                  <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[s.roleName, { fontSize: Math.min(12, width / 28) }, on && { color: C.ink }]}>{r.label}</Text>
+                  <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[s.roleName, { fontSize: Math.min(12, width / 28) }, on && { color: C.ink }]}>{label}</Text>
                 </Pressable>
               );
             })}
@@ -239,10 +241,10 @@ export function ThemeEditor({ draft, fallbackName, width, top, bottom, asking, o
             <View key={r} style={s.notice}>
               <Ionicons name="eye-off-outline" size={18} color={C.ink} />
               <Text style={s.noticeText}>
-                {r === 'icon' ? 'Os ícones quase somem sobre os botões.' : 'O ícone de ligar quase some sobre o botão.'}
+                {r === 'icon' ? T.iconsHidden : T.powerHidden}
               </Text>
-              <Pressable accessibilityRole="button" accessibilityLabel={'Corrigir a cor: ' + (r === 'icon' ? 'Ícones' : 'Ligar')} hitSlop={8} onPress={() => { tap(); setTyped(null); change({ [r]: fix }); }} style={({ pressed }) => [s.small, pressed && { opacity: 0.6 }]}>
-                <Text style={s.smallText}>Corrigir</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={T.fixColorOf(T.roles[r].label)} hitSlop={8} onPress={() => { tap(); setTyped(null); change({ [r]: fix }); }} style={({ pressed }) => [s.small, pressed && { opacity: 0.6 }]}>
+                <Text style={s.smallText}>{T.fix}</Text>
               </Pressable>
             </View>
           ))}
@@ -250,7 +252,7 @@ export function ThemeEditor({ draft, fallbackName, width, top, bottom, asking, o
           <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 16, marginBottom: 12 }}>
             <Text style={[s.note, { flex: 1, marginRight: 12 }]}>{about.hint}</Text>
             <TextInput
-              accessibilityLabel={'Código da cor: ' + about.label}
+              accessibilityLabel={T.colorCodeOf(about.label)}
               value={typed ?? color.toUpperCase()}
               onChangeText={(input) => {
                 const text = input.replace(/[^#0-9a-f]/gi, '');
@@ -284,7 +286,7 @@ export function ThemeEditor({ draft, fallbackName, width, top, bottom, asking, o
               <Pressable
                 key={hex}
                 accessibilityRole="button"
-                accessibilityLabel={'Usar a cor ' + hex}
+                accessibilityLabel={T.useColor(hex)}
                 onPress={() => {
                   tap();
                   setTyped(null);
@@ -300,9 +302,9 @@ export function ThemeEditor({ draft, fallbackName, width, top, bottom, asking, o
             ))}
           </View>
 
-          <Text style={[s.section, { marginTop: 22 }]}>Nome do tema</Text>
+          <Text style={[s.section, { marginTop: 22 }]}>{T.themeName}</Text>
           <TextInput
-            accessibilityLabel="Nome do tema"
+            accessibilityLabel={T.themeName}
             value={name}
             onChangeText={(text) => {
               setName(text);
@@ -319,9 +321,9 @@ export function ThemeEditor({ draft, fallbackName, width, top, bottom, asking, o
       {asking && (
         <ConfirmBar
           bottom={bottom}
-          question="Sair sem salvar as mudanças?"
-          no="Continuar editando"
-          yes="Descartar"
+          question={T.discardAsk}
+          no={T.keepEditing}
+          yes={T.discard}
           onNo={() => onAsk(false)}
           onYes={onClose}
         />

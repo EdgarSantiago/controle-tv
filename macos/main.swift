@@ -72,6 +72,8 @@ final class TVBridge: NSObject, WKScriptMessageHandler, URLSessionWebSocketDeleg
       let id = (body["id"] as? NSNumber)?.intValue
     else { return }
     switch op {
+    case "lang":
+      if let lang = body["lang"] as? String { NSApp.mainMenu = buildMenu(lang) }
     case "open":
       guard let text = body["url"] as? String, let url = URL(string: text), isLocalHost(url.host) else {
         emit(id, "close", "1006")
@@ -236,30 +238,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 
-func buildMenu() -> NSMenu {
+/// Textos dos menus. Antes de a tela dizer o idioma escolhido, vale o primeiro do Mac que o app fala.
+let menuTexts: [String: [String]] = [
+  "en": ["Hide Controle", "Quit Controle", "Edit", "Undo", "Cut", "Copy", "Paste", "Select All", "Window", "Minimize", "Close"],
+  "pt": ["Ocultar Controle", "Encerrar Controle", "Editar", "Desfazer", "Recortar", "Copiar", "Colar", "Selecionar Tudo", "Janela", "Minimizar", "Fechar"],
+  "es": ["Ocultar Controle", "Salir de Controle", "Edición", "Deshacer", "Cortar", "Copiar", "Pegar", "Seleccionar todo", "Ventana", "Minimizar", "Cerrar"],
+  "zh": ["隐藏 Controle", "退出 Controle", "编辑", "撤销", "剪切", "拷贝", "粘贴", "全选", "窗口", "最小化", "关闭"],
+]
+func systemLang() -> String {
+  Locale.preferredLanguages.map { String($0.prefix(2)) }.first { menuTexts[$0] != nil } ?? "en"
+}
+
+func buildMenu(_ lang: String) -> NSMenu {
+  let t = menuTexts[lang] ?? menuTexts["en"]!
   let main = NSMenu()
   let appItem = NSMenuItem()
   let appMenu = NSMenu()
-  appMenu.addItem(withTitle: "Ocultar Controle", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+  appMenu.addItem(withTitle: t[0], action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
   appMenu.addItem(.separator())
-  appMenu.addItem(withTitle: "Encerrar Controle", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+  appMenu.addItem(withTitle: t[1], action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
   appItem.submenu = appMenu
   main.addItem(appItem)
 
   let editItem = NSMenuItem()
-  let edit = NSMenu(title: "Editar")
-  edit.addItem(withTitle: "Desfazer", action: Selector(("undo:")), keyEquivalent: "z")
-  edit.addItem(withTitle: "Recortar", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-  edit.addItem(withTitle: "Copiar", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-  edit.addItem(withTitle: "Colar", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-  edit.addItem(withTitle: "Selecionar Tudo", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+  let edit = NSMenu(title: t[2])
+  edit.addItem(withTitle: t[3], action: Selector(("undo:")), keyEquivalent: "z")
+  edit.addItem(withTitle: t[4], action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+  edit.addItem(withTitle: t[5], action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+  edit.addItem(withTitle: t[6], action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+  edit.addItem(withTitle: t[7], action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
   editItem.submenu = edit
   main.addItem(editItem)
 
   let windowItem = NSMenuItem()
-  let windowMenu = NSMenu(title: "Janela")
-  windowMenu.addItem(withTitle: "Minimizar", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-  windowMenu.addItem(withTitle: "Fechar", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+  let windowMenu = NSMenu(title: t[8])
+  windowMenu.addItem(withTitle: t[9], action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+  windowMenu.addItem(withTitle: t[10], action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
   windowItem.submenu = windowMenu
   main.addItem(windowItem)
   return main
@@ -269,5 +283,5 @@ let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
 app.setActivationPolicy(.regular)
-app.mainMenu = buildMenu()
+app.mainMenu = buildMenu(systemLang())
 app.run()

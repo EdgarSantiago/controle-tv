@@ -1,14 +1,15 @@
 // A luzinha do controle: pisca a cada botão apertado, na cor escolhida nas configurações.
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { mix } from './colors';
+import type { Strings } from './i18n';
 
-export const LED_COLORS: [string, string][] = [
-  ['Vermelho', '#ff2419'],
-  ['Laranja', '#ff8a1f'],
-  ['Amarelo', '#ffd21f'],
-  ['Verde', '#25e06a'],
-  ['Azul', '#2f8dff'],
-  ['Roxo', '#b65cff'],
+export const LED_COLORS: [keyof Strings['colors'], string][] = [
+  ['red', '#ff2419'],
+  ['orange', '#ff8a1f'],
+  ['yellow', '#ffd21f'],
+  ['green', '#25e06a'],
+  ['blue', '#2f8dff'],
+  ['purple', '#b65cff'],
 ];
 export const DEFAULT_LED = LED_COLORS[0][1];
 

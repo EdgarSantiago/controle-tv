@@ -80,7 +80,7 @@ function miniReact() {
   return { hooks, render };
 }
 
-async function openApp({ stored = {}, os = 'android', ir = true, card = CARD, inside = [] } = {}) {
+async function openApp({ stored = {}, os = 'android', ir = true, card = CARD, inside = [], device = ['pt'], bridge = false } = {}) {
   const { hooks, render } = miniReact();
   const irSent = [];
   const appState = [];
@@ -128,15 +128,17 @@ async function openApp({ stored = {}, os = 'android', ir = true, card = CARD, in
     'expo-audio': { createAudioPlayer: () => any, setAudioModeAsync: async () => {} },
     '@expo/vector-icons': { Ionicons: { font: {} }, MaterialCommunityIcons: { font: {} } },
     'expo-font': { useFonts: () => [true] },
+    'expo-localization': { useLocales: () => device.map((languageCode) => ({ languageCode })) },
     expo: {
       requireOptionalNativeModule: () =>
         ir ? { hasEmitter: () => true, transmit: async (_f, pattern) => void irSent.push(pattern) } : null,
     },
   };
-  const env = setup({ stored: { 'samsung-ip': IP, ...stored }, card, mocks });
+  const env = setup({ stored: { 'samsung-ip': IP, ...stored }, card, bridge, mocks });
   const App = env.load('App.tsx').default;
   const nested = ['Settings', 'ThemeTile', 'ThemeEditor', 'Page', 'NativePage', 'PageFill', 'PageHeader', 'ConfirmBar', 'LedColors', ...inside];
   env.themes = env.load('src/themes.ts');
+  env.i18n = env.load('src/i18n.ts');
   let tree;
   env.settle = async () => {
     for (let i = 0; i < 4; i++) {
@@ -177,7 +179,7 @@ async function openApp({ stored = {}, os = 'android', ir = true, card = CARD, in
     find((n) => n.type === 'TextInput').props.onSubmitEditing();
     await env.settle();
   };
-  env.openSettings = () => env.press('Configurar TV');
+  env.openSettings = () => env.press(env.i18n.T.setUpTv);
   env.chooseSignal = async (label) => {
     await env.openSettings();
     await env.press(label);
@@ -452,4 +454,90 @@ test('LED: se a escolha de cor some no meio do arraste, a rolagem destrava', asy
 test('LED: cor guardada inválida volta para o vermelho', async () => {
   const env = await openApp({ stored: { 'led-color': 'azulado' } });
   assert.deepEqual([...new Set(leds(env))], ['#ff2419']);
+});
+
+// Tudo o que a tela mostra ou o leitor de tela lê.
+function words(env) {
+  const out = new Set();
+  const add = (v) => (Array.isArray(v) ? v.forEach(add) : typeof v === 'string' && out.add(v.trim()));
+  env.all((n) => {
+    for (const k of ['label', 'accessibilityLabel', 'placeholder', 'hint', 'name', 'title', 'question', 'yes', 'no', 'back', 'action', 'upLabel', 'downLabel']) {
+      if (k === 'name' && typeof n.type !== 'function') continue; // nome de ícone
+      add(n.props[k]);
+    }
+    if (n.type === 'Text') add(n.props.children);
+  });
+  return out;
+}
+
+test('Idioma: nenhuma tela mostra texto fora do idioma escolhido', async () => {
+  const seen = {};
+  const inside = ['Key', 'Dpad', 'DpadArrow', 'Rocker', 'RockerHalf', 'AppKey', 'Touchpad', 'Toggle', 'ColorPicker', 'Preview'];
+  for (const lang of ['pt', 'en', 'es', 'zh']) {
+    const mine = [{ id: 'meu-1', name: 'AAA', colors: { bg: '#111111', key: '#222222', icon: '#222222', ring: '#333333', center: '#111111', power: '#222222', accent: '#eeeeee' } }];
+    const env = await openApp({ device: [lang], inside, stored: { theme: 'meu-1', 'my-themes': JSON.stringify(mine), 'shelf-apps': '["browser","tvplus"]' } });
+    const all = new Set(words(env));
+    const visit = async (label) => {
+      await env.press(label);
+      words(env).forEach((w) => all.add(w));
+    };
+    const { T } = env.i18n;
+    await visit(T.useTouch);
+    await visit(T.setUpTv);
+    await visit(T.typeIp);
+    await visit(T.useIp);
+    await visit(T.deleteNamed('AAA'));
+    await visit(T.cancel);
+    for (const signal of [T.signals.wifi, T.signals.ir, T.signals.auto]) await visit(signal);
+    await visit(T.ledOther);
+    await visit(T.editNamed('AAA'));
+    for (const role of env.themes.ROLES) await visit(T.colorOf(T.roles[role].label));
+    await env.write(T.themeName, 'BBB');
+    await visit(T.backToSettings);
+    seen[lang] = all;
+  }
+  assert.ok(seen.zh.size > 90, 'a visita passou pelas telas: ' + seen.zh.size);
+  // O que aparece igual em chinês e em português só pode ser marca, sigla, número ou nome de idioma.
+  const fixed = ['AAA', 'OK', 'VOL', 'CH', 'Wi-Fi', 'esc', 'English', 'Português', 'Español', 'Free My TV', 'Stremio', 'YouTube', 'Netflix', 'TV Plus', 'Spotify', 'Xbox'];
+  const same = (lang, cognates) => [...seen[lang]].filter((w) => seen.pt.has(w) && /[a-zà-ú]{2,}/i.test(w) && ![...fixed, ...cognates].includes(w));
+  assert.deepEqual(same('zh', []), []);
+  assert.deepEqual(same('en', ['TV', 'Menu', 'Menus']), []);
+  // Palavras que são mesmo iguais em espanhol e português.
+  const alike = ['TV', 'Teclado', 'Navegador', 'Abrir Navegador', 'Abrir TV Plus', 'Verde', 'Azul', 'LED: Verde', 'LED: Azul', 'Tema', 'Claro', 'Tema Claro', 'Tema AAA', 'Editar', 'Editar AAA', 'Editar tema', 'Automático', 'Idioma', 'Usar', 'Cancelar', 'Conectando…', 'Matiz', 'Centro', 'Descartar', '2 de 5'];
+  assert.deepEqual(same('es', [...alike, ...['Automático', 'English', 'Português', 'Español', '简体中文'].map((n) => 'Idioma: ' + n)]), []);
+});
+
+test('Idioma: escolher troca na hora, fica salvo e "Automático" volta a seguir o aparelho', async () => {
+  const env = await openApp({ device: ['es', 'en'] });
+  assert.ok(env.look('Silenciar'));
+  await env.openSettings();
+  assert.equal(env.look('Idioma: Automático').props.accessibilityState.checked, true);
+  await env.press('Idioma: 简体中文');
+  assert.ok(env.look('静音'));
+  assert.equal(env.look('Silenciar'), null);
+  assert.equal(env.store.get('language'), 'zh');
+
+  const again = await openApp({ device: ['es'], stored: Object.fromEntries(env.store) });
+  assert.ok(again.look('静音'));
+  await again.openSettings();
+  await again.press('语言：自动');
+  assert.ok(again.look('Silenciar'));
+  const bad = await openApp({ device: ['en'], stored: { language: 'xx' } });
+  assert.ok(bad.look('Mute'));
+});
+
+test('Mac: os menus da janela e a página acompanham o idioma do app', async () => {
+  const env = await openApp({ os: 'web', ir: false, bridge: true, device: ['es'] });
+  const sent = () => env.bridgeLog.filter((m) => m.op === 'lang');
+  assert.equal(sent().at(-1).lang, 'es');
+  assert.equal(env.document.documentElement.lang, 'es');
+  await env.press('Ajustes del control');
+  await env.press('Idioma: Português');
+  assert.equal(sent().at(-1).lang, 'pt');
+  assert.equal(env.document.documentElement.lang, 'pt-BR');
+  // A janela ignora mensagens sem número.
+  for (const m of sent()) assert.equal(typeof m.id, 'number');
+  const count = sent().length;
+  await env.press('Tema Preto');
+  assert.equal(sent().length, count, 'só avisa quando muda');
 });

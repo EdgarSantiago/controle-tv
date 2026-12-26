@@ -2,18 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { LANGS, type LangChoice, T } from './i18n';
 import { LED_COLORS, Led } from './led';
 import { MAX_SHELF, type TvInfo } from './samsung';
-import { C, PRESETS, PRESET_ORDER, type SavedTheme, type Theme, colorsOf, freeName, themeOf } from './themes';
+import { C, PRESET_ORDER, type SavedTheme, type Theme, colorsOf, freeName, nameOf, themeOf } from './themes';
 import { ColorPicker, type Draft, ThemeEditor } from './ThemeEditor';
 import { ConfirmBar, Page, PageHeader, ui } from './ui';
 
 export type Signal = 'auto' | 'wifi' | 'ir';
-const SIGNALS: [Signal, string][] = [
-  ['auto', 'Automático'],
-  ['wifi', 'Wi-Fi'],
-  ['ir', 'Infravermelho'],
-];
+const SIGNALS: Signal[] = ['auto', 'wifi', 'ir'];
 const IS_MAC = Platform.OS === 'web';
 
 function validIp(text: string): boolean {
@@ -22,12 +19,12 @@ function validIp(text: string): boolean {
 }
 
 /** Miniatura do controle nas cores de um tema. */
-function ThemeTile({ t, on, width, onPress }: { t: Theme; on: boolean; width: number; onPress: () => void }) {
+function ThemeTile({ t, name, on, width, onPress }: { t: Theme; name: string; on: boolean; width: number; onPress: () => void }) {
   const s = ui();
   const ring = width * 0.5;
   const dot = { width: width * 0.17, height: width * 0.17, borderRadius: width, backgroundColor: t.keyTop };
   return (
-    <Pressable accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={'Tema ' + t.name} onPress={onPress} style={({ pressed }) => ({ width, opacity: pressed ? 0.7 : 1 })}>
+    <Pressable accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={T.themeNamed(name)} onPress={onPress} style={({ pressed }) => ({ width, opacity: pressed ? 0.7 : 1 })}>
       <View style={{ borderRadius: 19, borderWidth: 2, borderColor: on ? C.ink : 'transparent', padding: 2 }}>
         <LinearGradient colors={[t.bgTop, t.bgBottom]} style={{ height: width * 1.18, borderRadius: 15, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'space-evenly', paddingVertical: 4 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', width: width * 0.56 }}>
@@ -43,7 +40,7 @@ function ThemeTile({ t, on, width, onPress }: { t: Theme; on: boolean; width: nu
           </LinearGradient>
         </LinearGradient>
       </View>
-      <Text numberOfLines={2} style={[s.tileName, on && { color: C.ink }]}>{t.name}</Text>
+      <Text numberOfLines={2} style={[s.tileName, on && { color: C.ink }]}>{name}</Text>
     </Pressable>
   );
 }
@@ -93,7 +90,7 @@ function LedColors({ color, width, onColor, onDragging, tap }: {
             key={hex}
             accessibilityRole="radio"
             accessibilityState={{ checked: hex === shown }}
-            accessibilityLabel={'LED: ' + name}
+            accessibilityLabel={T.ledColor(T.colors[name])}
             hitSlop={4}
             onPress={() => {
               tap();
@@ -108,7 +105,7 @@ function LedColors({ color, width, onColor, onDragging, tap }: {
         <Pressable
           accessibilityRole="radio"
           accessibilityState={{ checked: custom, expanded: open }}
-          accessibilityLabel="LED: outra cor"
+          accessibilityLabel={T.ledOther}
           hitSlop={4}
           onPress={() => {
             tap();
@@ -177,10 +174,11 @@ export type SettingsProps = {
   vibrate: { value: boolean; onChange: (on: boolean) => void };
   led: { on: boolean; color: string; onChange: (on: boolean) => void; onColor: (hex: string) => void };
   shelf: { count: number; onOpen: () => void };
+  language: { value: LangChoice; onChange: (choice: LangChoice) => void };
 };
 
 export function Settings(props: SettingsProps) {
-  const { visible, onClose, top, bottom, tap, tv, theme, signal, sound, vibrate, led, shelf } = props;
+  const { visible, onClose, top, bottom, tap, tv, theme, signal, sound, vibrate, led, shelf, language } = props;
   const s = ui();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -223,6 +221,7 @@ export function Settings(props: SettingsProps) {
         <ThemeTile
           key={id}
           t={themeOf(id, theme.mine)}
+          name={nameOf(id, theme.mine)}
           on={theme.id === id}
           width={tile}
           onPress={() => {
@@ -257,7 +256,7 @@ export function Settings(props: SettingsProps) {
       ) : (
         <View style={{ flex: 1, alignItems: 'center', paddingTop: top }}>
           <View style={{ width }}>
-            <PageHeader title="Configurações" back="Fechar as configurações" onBack={close} />
+            <PageHeader title={T.settings} back={T.closeSettings} onBack={close} />
           </View>
           <ScrollView
             style={{ alignSelf: 'stretch' }}
@@ -267,24 +266,24 @@ export function Settings(props: SettingsProps) {
             showsVerticalScrollIndicator={false}
           >
             <View style={{ width }}>
-              <Text style={s.section}>TV</Text>
+              <Text style={s.section}>{T.tv}</Text>
               <View style={[s.card, ipText === null && { paddingBottom: 7 }]}>
                 <View style={s.row}>
                   <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: tv.dot, marginLeft: 4, marginRight: 13 }} />
                   <View style={{ flex: 1 }}>
                     <Text style={s.rowTitle}>{tv.status}</Text>
-                    <Text style={s.note}>{tv.ip || 'Nenhuma TV escolhida'}</Text>
+                    <Text style={s.note}>{tv.ip || T.noTv}</Text>
                   </View>
-                  <Pressable accessibilityRole="button" accessibilityLabel="Procurar TV na rede" accessibilityState={{ busy: tv.scanning }} disabled={tv.scanning} hitSlop={6} onPress={tv.onScan} style={({ pressed }) => [s.small, pressed && { opacity: 0.6 }]}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={T.findTvOnNetwork} accessibilityState={{ busy: tv.scanning }} disabled={tv.scanning} hitSlop={6} onPress={tv.onScan} style={({ pressed }) => [s.small, pressed && { opacity: 0.6 }]}>
                     {tv.scanning ? <ActivityIndicator size="small" color={C.ink} style={{ marginRight: 8 }} /> : null}
-                    <Text style={s.smallText}>{tv.scanning ? 'Procurando' : 'Procurar TV'}</Text>
+                    <Text style={s.smallText}>{tv.scanning ? T.searching : T.findTv}</Text>
                   </Pressable>
                 </View>
                 {(tv.found || []).map((item) => (
                   <Pressable
                     key={item.id}
                     accessibilityRole="button"
-                    accessibilityLabel={`Usar ${item.name} em ${item.ip}`}
+                    accessibilityLabel={T.useTv(item.name, item.ip)}
                     onPress={() => {
                       close();
                       tv.onChoose(item);
@@ -296,23 +295,23 @@ export function Settings(props: SettingsProps) {
                       <Text style={s.rowTitle} numberOfLines={1}>{item.name}</Text>
                       <Text style={s.note}>{item.ip}</Text>
                     </View>
-                    <Text style={s.smallText}>Usar</Text>
+                    <Text style={s.smallText}>{T.use}</Text>
                   </Pressable>
                 ))}
                 {tv.found && !tv.found.length && !tv.scanning ? (
-                  <Text style={[s.note, { marginTop: 8 }]}>Nenhuma TV encontrada. Veja se ela está ligada e no mesmo Wi-Fi que este aparelho.</Text>
+                  <Text style={[s.note, { marginTop: 8 }]}>{T.noneFound}</Text>
                 ) : null}
                 <View style={s.divider} />
                 {ipText === null ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel="Digitar o IP da TV" onPress={() => setIpText(tv.ip || '')} style={({ pressed }) => [s.row, { paddingLeft: 4 }, pressed && { opacity: 0.6 }]}>
-                    <Text style={[s.rowTitle, { flex: 1 }]}>Digitar o IP da TV</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel={T.typeIp} onPress={() => setIpText(tv.ip || '')} style={({ pressed }) => [s.row, { paddingLeft: 4 }, pressed && { opacity: 0.6 }]}>
+                    <Text style={[s.rowTitle, { flex: 1 }]}>{T.typeIp}</Text>
                     <Ionicons name="chevron-down" size={18} color={C.inkDim} />
                   </Pressable>
                 ) : (
                   <>
                     <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
                       <TextInput
-                        accessibilityLabel="Endereço IP da TV"
+                        accessibilityLabel={T.ipAddress}
                         value={ipText}
                         onChangeText={(text) => {
                           setIpText(text);
@@ -326,28 +325,28 @@ export function Settings(props: SettingsProps) {
                         placeholderTextColor={C.inkFaint}
                         style={[s.input, { flex: 1, minWidth: 0 }]}
                       />
-                      <Pressable accessibilityRole="button" accessibilityLabel="Usar este IP" onPress={useIp} style={({ pressed }) => [s.primary, { height: 46, borderRadius: 14 }, pressed && { opacity: 0.7 }]}>
-                        <Text style={s.primaryText}>Usar</Text>
+                      <Pressable accessibilityRole="button" accessibilityLabel={T.useIp} onPress={useIp} style={({ pressed }) => [s.primary, { height: 46, borderRadius: 14 }, pressed && { opacity: 0.7 }]}>
+                        <Text style={s.primaryText}>{T.use}</Text>
                       </Pressable>
                     </View>
-                    {ipWrong ? <Text accessibilityLiveRegion="polite" style={s.error}>Confira o IP: são quatro números de 0 a 255, como 192.168.0.10.</Text> : null}
+                    {ipWrong ? <Text accessibilityLiveRegion="polite" style={s.error}>{T.wrongIp}</Text> : null}
                   </>
                 )}
               </View>
 
-              <Text style={s.section}>Tema</Text>
+              <Text style={s.section}>{T.theme}</Text>
               <View style={s.card}>
                 {grid(PRESET_ORDER)}
                 {theme.mine.length ? (
                   <>
-                    <Text style={[s.section, { marginTop: 20, marginLeft: 2 }]}>Criados por você</Text>
+                    <Text style={[s.section, { marginTop: 20, marginLeft: 2 }]}>{T.madeByYou}</Text>
                     {grid(theme.mine.map((t) => t.id))}
                   </>
                 ) : null}
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Criar tema"
+                    accessibilityLabel={T.createTheme}
                     onPress={() => {
                       tap();
                       edit({ id: null, name: '', colors: colorsOf(theme.id, theme.mine) });
@@ -355,36 +354,37 @@ export function Settings(props: SettingsProps) {
                     style={({ pressed }) => [s.wide, pressed && { opacity: 0.6 }]}
                   >
                     <Ionicons name="add" size={20} color={C.ink} style={{ marginRight: 5 }} />
-                    <Text style={s.wideText}>Criar tema</Text>
+                    <Text style={s.wideText}>{T.createTheme}</Text>
                   </Pressable>
                   {custom ? (
                     <>
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={'Editar ' + custom.name}
+                        accessibilityLabel={T.editNamed(custom.name)}
                         onPress={() => {
                           tap();
                           edit({ ...custom });
                         }}
                         style={({ pressed }) => [s.wide, pressed && { opacity: 0.6 }]}
                       >
-                        <Text style={s.wideText}>Editar</Text>
+                        <Text style={s.wideText}>{T.edit}</Text>
                       </Pressable>
-                      <Pressable accessibilityRole="button" accessibilityLabel={'Excluir ' + custom.name} onPress={() => setAsking(true)} style={({ pressed }) => [s.square, pressed && { opacity: 0.6 }]}>
+                      <Pressable accessibilityRole="button" accessibilityLabel={T.deleteNamed(custom.name)} onPress={() => setAsking(true)} style={({ pressed }) => [s.square, pressed && { opacity: 0.6 }]}>
                         <Ionicons name="trash-outline" size={19} color={C.ink} />
                       </Pressable>
                     </>
                   ) : null}
                 </View>
-                <Text style={[s.note, { marginTop: 10, marginLeft: 2 }]}>Um tema novo começa com as cores de {(custom || PRESETS[theme.id]?.theme || C).name}, para você mudar o que quiser.</Text>
+                <Text style={[s.note, { marginTop: 10, marginLeft: 2 }]}>{T.newThemeHelp(nameOf(theme.id, theme.mine))}</Text>
               </View>
 
               {!IS_MAC && (
                 <>
-                  <Text style={s.section}>Envio dos comandos</Text>
+                  <Text style={s.section}>{T.sending}</Text>
                   <View style={s.card}>
                     <View style={s.segment}>
-                      {SIGNALS.map(([value, label]) => {
+                      {SIGNALS.map((value) => {
+                        const label = T.signals[value];
                         const disabled = value !== 'wifi' && !signal.hasIr;
                         const on = signal.hasIr ? signal.value === value : value === 'wifi';
                         return (
@@ -406,55 +406,74 @@ export function Settings(props: SettingsProps) {
                       })}
                     </View>
                     <Text style={[s.note, { marginTop: 10, marginLeft: 2 }]}>
-                      {!signal.hasIr
-                        ? 'Este aparelho não tem emissor infravermelho, então os comandos vão pelo Wi-Fi.'
-                        : signal.value === 'ir'
-                        ? 'Aponte o celular para a TV. Abrir apps e digitar precisam do Wi-Fi e não funcionam neste modo.'
-                        : signal.value === 'wifi'
-                        ? 'Funciona de qualquer lugar da casa, com a TV e o celular na mesma rede.'
-                        : 'Usa o Wi-Fi quando está conectado e o infravermelho quando não está. Abrir apps e digitar sempre usam o Wi-Fi.'}
+                      {T.signalHelp[signal.hasIr ? signal.value : 'none']}
                     </Text>
                   </View>
                 </>
               )}
 
-              <Text style={s.section}>Botões</Text>
+              <Text style={s.section}>{T.buttons}</Text>
               <View style={[s.card, { paddingHorizontal: 18, paddingVertical: 7 }]}>
-                <Toggle label="Som ao tocar" value={sound.value} onChange={sound.onChange} />
+                <Toggle label={T.sound} value={sound.value} onChange={sound.onChange} />
                 {!IS_MAC && (
                   <>
                     <View style={s.divider} />
-                    <Toggle label="Vibrar ao tocar" value={vibrate.value} onChange={vibrate.onChange} />
+                    <Toggle label={T.vibration} value={vibrate.value} onChange={vibrate.onChange} />
                   </>
                 )}
                 <View style={s.divider} />
-                <Toggle label="LED ao tocar" value={led.on} onChange={led.onChange}>
+                <Toggle label={T.led} value={led.on} onChange={led.onChange}>
                   {led.on ? <Led color={led.color} size={12} /> : null}
                 </Toggle>
                 {led.on ? <LedColors color={led.color} width={width - 36} onColor={led.onColor} onDragging={setDragging} tap={tap} /> : null}
                 <View style={s.divider} />
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Escolher atalhos de apps"
+                  accessibilityLabel={T.chooseApps}
                   onPress={() => {
                     close();
                     shelf.onOpen();
                   }}
                   style={({ pressed }) => [s.row, pressed && { opacity: 0.6 }]}
                 >
-                  <Text style={[s.rowTitle, { flex: 1 }]}>Atalhos de apps</Text>
-                  <Text style={[s.note, { marginRight: 6 }]}>{shelf.count} de {MAX_SHELF}</Text>
+                  <Text style={[s.rowTitle, { flex: 1 }]}>{T.appShortcuts}</Text>
+                  <Text style={[s.note, { marginRight: 6 }]}>{T.countOf(shelf.count, MAX_SHELF)}</Text>
                   <MaterialCommunityIcons name="chevron-right" size={22} color={C.inkDim} />
                 </Pressable>
+              </View>
+
+              <View style={{ flexDirection: 'row' }}>
+                <Ionicons name="language-outline" size={16} color={C.inkSoft} style={{ marginLeft: 4, marginTop: 1 }} />
+                <Text style={s.section}>{T.language}</Text>
+              </View>
+              <View accessibilityRole="radiogroup" style={[s.card, { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }]}>
+                {([['auto', T.languageAuto], ...LANGS] as [LangChoice, string][]).map(([value, name]) => {
+                  const on = language.value === value;
+                  return (
+                    <Pressable
+                      key={value}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: on }}
+                      accessibilityLabel={T.languageNamed(name)}
+                      onPress={() => {
+                        tap();
+                        language.onChange(value);
+                      }}
+                      style={({ pressed }) => [s.small, { height: 40, borderRadius: 20 }, on && { backgroundColor: C.accent, borderColor: C.accentLine }, pressed && { opacity: 0.6 }]}
+                    >
+                      <Text style={[s.smallText, on && { color: C.accentText }]}>{name}</Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             </View>
           </ScrollView>
           {asking && custom ? (
             <ConfirmBar
               bottom={bottom}
-              question={`Excluir o tema “${custom.name}”?`}
-              no="Cancelar"
-              yes="Excluir"
+              question={T.deleteAsk(custom.name)}
+              no={T.cancel}
+              yes={T.delete}
               onNo={() => setAsking(false)}
               onYes={() => {
                 setAsking(false);
